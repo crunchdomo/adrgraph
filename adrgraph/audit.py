@@ -2,9 +2,8 @@
 import datetime
 from dataclasses import dataclass
 
-from srcgraph.graph import Graph
-
 from adrgraph.adr import Decision, Rule
+from adrgraph.graph import Graph
 from adrgraph.rules import evaluate, matched_ids, via_labels
 
 # Selectors whose emptiness means the rule is mis-scoped. A `never` rule's `to` is left out: when the
@@ -37,7 +36,7 @@ def run_audit(graph: Graph, decisions: list[Decision], today: datetime.date, str
     for d in decisions:
         active = d.status in ("accepted", "proposed")
         for r in d.rules:
-            if active and r.shape in _SELECTOR_KEYS:
+            if active:
                 for key in _SELECTOR_KEYS[r.shape]:
                     if not bound(d, r, key):
                         out.append(AuditFinding("orphan", soft, d.id, r.id, f"selector '{key}' matches no nodes"))

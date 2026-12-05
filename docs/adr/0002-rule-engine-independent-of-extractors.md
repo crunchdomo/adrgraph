@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: The rule engine never depends on extractors
-status: accepted
+status: superseded
 owner: maintainers
 date: 2026-11-05
 review_date: 2027-11-05

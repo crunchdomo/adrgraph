@@ -3,7 +3,6 @@ import html as h
 
 from adrgraph.adr import Decision
 from adrgraph.check import Metrics, pct
-from adrgraph.rules import portability
 from adrgraph.trail import Trail
 
 _CSS = """
@@ -28,7 +27,7 @@ def _step_html(step) -> str:
         if d.get("decision_text"):
             body += f"<p><em>{h.escape(d['decision_text'])}</em></p>"
     elif step.kind == "rule":
-        body = f"<p><code>{h.escape(d['shape'])}</code> {h.escape(str(d['spec']))} <span class='badge'>{h.escape(d['severity'])}</span><span class='badge'>{h.escape(d['portability'])}</span></p>"
+        body = f"<p><code>{h.escape(d['shape'])}</code> {h.escape(str(d['spec']))} <span class='badge'>{h.escape(d['severity'])}</span></p>"
     elif step.kind == "node":
         body = f"<p><code>{h.escape(d['path'])}:{d['line']}</code> is {h.escape(d['why'])}</p>"
         if step.excerpt:
@@ -49,8 +48,6 @@ def _step_html(step) -> str:
             body = f"<p><code>{h.escape(d['label'])}</code> at line {d['line']} → <code>{h.escape(str(d['target_id']))}</code> ({h.escape(str(d['target_kind']))})</p>"
     elif step.kind == "path":
         body = "<p>" + " → ".join(f"<code>{h.escape(n['id'])}</code>" for n in d["nodes"]) + "</p>"
-    elif step.kind == "syntax":
-        body = f"<p><code>{h.escape(d['kind'])}</code> {h.escape(d['id'])}" + (f", normalised <code>{h.escape(d['norm'])}</code>" if d.get("norm") else "") + "</p>"
     elif step.kind == "context":
         gov = ", ".join(f"{h.escape(g['decision'])} ({g['result']})" for g in d["governed_by"])
         body = f"<p>governed by {gov}" + ("; baselined" if d["baselined"] else "") + "</p>"
@@ -85,7 +82,7 @@ def render_html(trails: list[Trail], decisions: list[Decision], metrics: Metrics
     for d in decisions:
         out.append(f"<section class=\"adr\"><h3>{h.escape(d.id)}  {h.escape(d.title)}<span class='badge'>{h.escape(d.status)}</span></h3>")
         if d.rules:
-            out.append("<ul>" + "".join(f"<li><code>{h.escape(r.id)}</code> {h.escape(r.shape)} <span class='badge'>{h.escape(portability(r))}</span></li>" for r in d.rules) + "</ul>")
+            out.append("<ul>" + "".join(f"<li><code>{h.escape(r.id)}</code> {h.escape(r.shape)}</li>" for r in d.rules) + "</ul>")
         nodes = binds.get(d.id, [])
         if nodes:
             out.append(f"<p>binds {len(nodes)} node{'s' if len(nodes) != 1 else ''}</p><ul>" + "".join(f"<li><code>{h.escape(n)}</code></li>" for n in nodes[:200]) + "</ul>")

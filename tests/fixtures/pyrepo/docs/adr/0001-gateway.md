@@ -20,10 +20,6 @@ rules:
       to: { path: "src/db/**" }
       via: CALLS
       transitive: true
-  - id: custom
-    description: Nothing calls eval.
-    severity: warn
-    cypher: "MATCH (s:Symbol) WHERE s.name = 'eval' RETURN s.id AS node_id, s.path AS path, s.line AS line, 'calls eval' AS message"
 ---
 
 ## Context

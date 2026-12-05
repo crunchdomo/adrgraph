@@ -1,7 +1,4 @@
-.adrgraph/graph.lbug
-.adrgraph/graph.lbug.wal
-.adrgraph/*.lbug
-.adrgraph/*.wal
+.adrgraph/graphify-out/
 .venv/
 __pycache__/
 *.egg-info/
