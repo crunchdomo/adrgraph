@@ -4,8 +4,6 @@ from adrgraph.trail import Trail
 
 def _spec_line(detail: dict) -> str:
     spec, shape = detail["spec"], detail["shape"]
-    if shape == "cypher":
-        return "cypher"
     via = spec["via"] if isinstance(spec["via"], str) else "|".join(spec["via"])
     if shape == "must":
         return f"must every {spec['every']} has {spec['has']} via {via}"
@@ -21,8 +19,8 @@ def render_text(trail: Trail) -> str:
     if d.detail.get("decision_text"):
         first = d.detail["decision_text"].splitlines()[0]
         out.append(f'  Decision: "{first}"')
-    out.append(f"  rule {r.detail['id']}   {_spec_line(r.detail)}   [{r.detail['severity']}, {r.detail['portability']}]")
-    if r.detail["shape"] != "cypher" and r.detail["spec"].get("except"):
+    out.append(f"  rule {r.detail['id']}   {_spec_line(r.detail)}   [{r.detail['severity']}]")
+    if r.detail["spec"].get("except"):
         out.append(f"       except {r.detail['spec']['except']}")
     if r.detail.get("fixed"):
         out.append("  fixed: no longer violated")
@@ -58,13 +56,6 @@ def render_text(trail: Trail) -> str:
             else:
                 out.append("existing  none")
             out.append("")
-    syn = by_kind.get("syntax")
-    if syn is not None:
-        norm = f"  norm={syn.detail['norm']}" if syn.detail.get("norm") else ""
-        out.append(f"derived from  Ast {syn.detail['kind']}  {syn.detail['id']}{norm}")
-        if syn.detail.get("edge_syntax"):
-            es = syn.detail["edge_syntax"]
-            out.append(f"edge syntax   Ast {es['kind']}  {es['id']}  norm={es['norm']}")
     ctx = by_kind["context"].detail
     others = [g for g in ctx["governed_by"] if g["decision"] != trail.finding.decision]
     if others:

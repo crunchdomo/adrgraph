@@ -9,11 +9,9 @@ def test_loads_decisions_and_skips_non_adr_files():
     assert [d.id for d in ds] == ["ADR-0001", "ADR-0002"]
     d = ds[0]
     assert d.status == "accepted" and d.date == "2026-11-05" and d.review_date == "2027-05-01"
-    assert [r.id for r in d.rules] == ["gateway-only-via-contracts", "no-handler-calls-db", "custom"]
+    assert [r.id for r in d.rules] == ["gateway-only-via-contracts", "no-handler-calls-db"]
     assert d.rules[0].shape == "only" and d.rules[0].severity == "error"
-    assert d.rules[1].severity == "warn"
-    assert d.rules[2].shape == "cypher" and d.rules[2].severity == "warn"
-    assert d.rules[2].decision == "ADR-0001"
+    assert d.rules[1].severity == "warn" and d.rules[1].decision == "ADR-0001"
     assert ds[1].review_date is None and ds[1].supersedes == []
 
 
@@ -37,11 +35,11 @@ def test_bad_status_is_error(tmp_path):
         load_adrs([str(tmp_path)])
 
 
-def test_rule_lang(tmp_path):
+def test_cypher_rules_are_rejected_not_skipped(tmp_path):
     (tmp_path / "a.md").write_text(
-        "---\nid: ADR-9\ntitle: t\nstatus: accepted\nrules:\n  - id: r\n    lang: python\n    cypher: MATCH (a:Ast) RETURN a.id\n  - id: s\n    cypher: MATCH (a:Ast) RETURN a.id\n---\n")
-    rules = load_adrs([str(tmp_path)])[0].rules
-    assert rules[0].lang == "python" and rules[1].lang is None
+        "---\nid: ADR-9\ntitle: t\nstatus: accepted\nrules:\n  - id: r\n    cypher: MATCH (a) RETURN a.id\n---\n")
+    with pytest.raises(AdrError, match="only, never, must"):
+        load_adrs([str(tmp_path)])
 
 
 def test_relations_and_scope(tmp_path):

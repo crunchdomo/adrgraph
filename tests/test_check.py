@@ -44,8 +44,8 @@ def test_baseline_roundtrip_and_ratchet(layered, tmp_path):
 
 
 def test_bind(layered):
-    b = bind(layered, [dec("ADR-1", "accepted", [ONLY, Rule("c", "ADR-1", "cypher", "MATCH (n) RETURN n", "error", "")])])
-    assert b == {"ADR-1/gw": ["src/contracts/c.py", "src/other/x.py"], "ADR-1/c": []}
+    b = bind(layered, [dec("ADR-1", "accepted", [ONLY, ORPHAN])])
+    assert b == {"ADR-1/gw": ["src/contracts/c.py", "src/other/x.py"], "ADR-1/orphan": []}
 
 
 def test_only_compliance_never_negative(layered):

@@ -1,7 +1,7 @@
 ---
 id: ADR-0005
 title: Everything graph-shaped is delegated to srcgraph
-status: accepted
+status: superseded
 owner: maintainers
 date: 2026-11-06
 review_date: 2027-11-06

@@ -1,7 +1,7 @@
 ---
 id: ADR-0001
 title: adrgraph never touches tree-sitter or LadybugDB directly
-status: accepted
+status: superseded
 owner: maintainers
 date: 2026-11-05
 review_date: 2027-11-05

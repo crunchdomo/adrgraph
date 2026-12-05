@@ -1,45 +1,43 @@
 import pytest
-from srcgraph.model import Edge, Unit, Symbol
 from adrgraph.adr import Decision, Rule
+from adrgraph.graph import Edge, Graph, Node
 from adrgraph.rules import evaluate
-from adrgraph.schema import open_graph
 from adrgraph.suggest import suggest
 
 
 def U(path):
-    return {**vars(Unit(path, path, path[:-3].replace("/", "."), "python", "file")), "line": 1}
+    return Node(path, path.rsplit(".", 1)[0].replace("/", "."), "file", path, 1)
 
 
 def X(name):
-    return {**vars(Unit(name, name, name, "python", "external")), "line": 0}
+    return Node(name, name, "external")
 
 
 def C(path, name):
-    return Symbol(f"{path}::{name}", name, name, "class", "python", path, 1, 2, "class_definition")
+    return Node(f"{path}::{name}", name, "class", path, 1)
 
 
 @pytest.fixture
-def repo(tmp_path):
+def repo():
     """src/data imports fastf1 (3 edges), src/gui imports PySide6 (2), one file imports requests, everyone imports os,
-    numpy is imported from two unrelated dirs. src/insights classes mostly subclass Base; src/mixed do not."""
-    g = open_graph(str(tmp_path / "s.lbug"))
+    numpy is imported from two unrelated dirs. src/insights classes mostly subclass Base; src/mixed do not.
+    External names are spelled the way Graphify spells them: `fastf1.core` is `fastf1_core`."""
     files = ["src/data/a.py", "src/data/b.py", "src/gui/w.py", "src/gui/m.py", "src/y.py", "src/other/z.py",
              "src/base.py", "src/insights/a.py", "src/insights/b.py", "src/insights/c.py", "src/mixed/m.py", "src/views/v.py",
              "tests/t.py"]
-    g.load_nodes("Unit", [U(f) for f in files] + [X(n) for n in ("fastf1.core", "fastf1.api", "PySide6.QtWidgets", "requests", "os", "numpy")])
+    units = [U(f) for f in files] + [X(n) for n in ("fastf1", "fastf1_core", "fastf1_api", "PySide6", "PySide6_QtWidgets",
+                                                    "requests", "os", "numpy")]
     classes = [C("src/base.py", "Base"), C("src/base.py", "Other"), C("src/insights/a.py", "A"), C("src/insights/b.py", "B"),
                C("src/insights/c.py", "_C"), C("src/insights/c.py", "Odd"), C("src/mixed/m.py", "M1"), C("src/mixed/m.py", "M2"),
                C("src/views/v.py", "V")]
-    g.load_nodes("Symbol", [vars(c) for c in classes])
-    imports = [("src/data/a.py", "fastf1.core"), ("src/data/a.py", "fastf1.api"), ("src/data/b.py", "fastf1.core"),
-               ("src/gui/w.py", "PySide6.QtWidgets"), ("src/gui/m.py", "PySide6.QtWidgets"), ("src/y.py", "requests"),
+    imports = [("src/data/a.py", "fastf1_core"), ("src/data/a.py", "fastf1_api"), ("src/data/b.py", "fastf1"),
+               ("src/gui/w.py", "PySide6_QtWidgets"), ("src/gui/m.py", "PySide6"), ("src/y.py", "requests"),
                ("src/data/a.py", "numpy"), ("src/other/z.py", "numpy")] + [(f, "os") for f in files]
     inherits = [("src/insights/a.py::A", "src/base.py::Base"), ("src/insights/b.py::B", "src/base.py::Base"),
                 ("src/mixed/m.py::M1", "src/base.py::Base"), ("src/mixed/m.py::M2", "src/base.py::Other"),
                 ("src/views/v.py::V", "src/base.py::Base")]
-    g.load_edges([Edge("IMPORTS", a, b, line=1) for a, b in imports] + [Edge("INHERITS", a, b, line=1) for a, b in inherits])
-    yield g
-    g.close()
+    return Graph(units + classes, [Edge("IMPORTS", a, b, line=1) for a, b in imports]
+                 + [Edge("INHERITS", a, b, line=1) for a, b in inherits])
 
 
 def by_shape(cands, shape):
@@ -90,23 +88,19 @@ def test_candidates_carry_title_and_rule_id(repo):
 
 
 def R(path, name):
-    return Symbol(f"{path}::{name}", name, name, "resource", "terraform", path, 1, 2, "block")
+    return Node(f"{path}::{name}", name, "resource", path, 1)
 
 
 @pytest.fixture
-def tf(tmp_path):
+def tf():
     """Two buckets, each referenced by a policy; one also by a notification. One lonely kms key behind a single alias."""
-    g = open_graph(str(tmp_path / "tf.lbug"))
-    g.load_nodes("Unit", [U("infra/main.tf")])
     names = ["aws_s3_bucket.a", "aws_s3_bucket.b", "aws_s3_bucket_policy.pa", "aws_s3_bucket_policy.pb",
              "aws_s3_bucket_notification.n", "aws_kms_key.k", "aws_kms_alias.al", "data.aws_iam_policy_document.d"]
-    g.load_nodes("Symbol", [vars(R("infra/main.tf", n)) for n in names])
     refs = [("aws_s3_bucket_policy.pa", "aws_s3_bucket.a"), ("aws_s3_bucket_policy.pb", "aws_s3_bucket.b"),
             ("aws_s3_bucket_notification.n", "aws_s3_bucket.a"), ("aws_kms_alias.al", "aws_kms_key.k"),
             ("aws_s3_bucket_policy.pa", "data.aws_iam_policy_document.d"), ("aws_s3_bucket_policy.pb", "data.aws_iam_policy_document.d")]
-    g.load_edges([Edge("REFERENCES", f"infra/main.tf::{a}", f"infra/main.tf::{b}", line=1) for a, b in refs])
-    yield g
-    g.close()
+    return Graph([U("infra/main.tf")] + [R("infra/main.tf", n) for n in names],
+                 [Edge("REFERENCES", f"infra/main.tf::{a}", f"infra/main.tf::{b}", line=1) for a, b in refs])
 
 
 def test_terraform_must_every_resource_of_a_type_is_referenced_by_another_type(tf):

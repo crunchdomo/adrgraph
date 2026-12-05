@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import frontmatter
 
 STATUSES = {"proposed", "accepted", "superseded", "deprecated"}
-SHAPES = ("only", "never", "must", "cypher")
+SHAPES = ("only", "never", "must")
 SEVERITIES = {"error", "warn"}
 
 
@@ -20,10 +20,9 @@ class Rule:
     id: str
     decision: str
     shape: str
-    spec: dict | str
+    spec: dict
     severity: str
     description: str
-    lang: str | None = None
 
 
 @dataclass
@@ -51,8 +50,7 @@ def _rule(raw: dict, decision_id: str, path: str) -> Rule:
     severity = raw.get("severity", "error")
     if severity not in SEVERITIES:
         raise AdrError(f"{path}: rule {raw['id']} severity must be one of {sorted(SEVERITIES)}")
-    return Rule(str(raw["id"]), decision_id, shapes[0], raw[shapes[0]], severity, str(raw.get("description", "")),
-                lang=str(raw["lang"]) if raw.get("lang") else None)
+    return Rule(str(raw["id"]), decision_id, shapes[0], raw[shapes[0]], severity, str(raw.get("description", "")))
 
 
 def _date(meta: dict, key: str, path: str, did: str) -> str | None:

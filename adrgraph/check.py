@@ -1,17 +1,15 @@
 """Evaluate every active rule, apply severity and baseline, compute metrics."""
 from dataclasses import dataclass, field, replace
 
-from srcgraph.graph import Graph
-
 from adrgraph.adr import Decision
 from adrgraph.baseline import Key
-from adrgraph.schema import rule_key
+from adrgraph.graph import Graph
 from adrgraph.rules import Violation, bound_ids, evaluate, matched_ids
 
 
 @dataclass
 class RuleMetrics:
-    bound: int | None
+    bound: int
     violations: int
 
 
@@ -32,8 +30,12 @@ class CheckResult:
     current: set[Key]
 
 
+def rule_key(decision_id: str, rule_id: str) -> str:
+    return f"{decision_id}/{rule_id}"
+
+
 def bind(graph: Graph, decisions: list[Decision]) -> dict[str, list[str]]:
-    return {rule_key(d.id, r.id): bound_ids(graph, r) or [] for d in decisions for r in d.rules}
+    return {rule_key(d.id, r.id): bound_ids(graph, r) for d in decisions for r in d.rules}
 
 
 def bind_scopes(graph: Graph, decisions: list[Decision]) -> dict[str, list[str]]:
@@ -77,7 +79,7 @@ def run_check(graph: Graph, decisions: list[Decision], baseline: set[Key]) -> Ch
                 k = (d.id, r.id, v.node_id)
                 current.add(k)
                 findings.append(replace(v, severity="baselined" if k in baseline else severity))
-            rm = RuleMetrics(len(bound[key]) if r.shape != "cypher" else None, len(violations))
+            rm = RuleMetrics(len(bound[key]), len(violations))
             metrics.per_rule[key] = rm
             adr_rules.append(rm)
         metrics.per_adr[d.id] = _compliance(adr_rules)

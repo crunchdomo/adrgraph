@@ -41,13 +41,6 @@ def test_multi_via(layered):
     assert sorted(x.node_id for x in v) == ["src/handlers/h.py", "src/handlers/h.py::h.view"]
 
 
-def test_raw_cypher(layered):
-    v = evaluate(layered, rule("cypher", "MATCH (s:Symbol) WHERE s.name = 'run' RETURN s.id AS node_id, s.path AS path, s.line AS line, 'no' AS message"))
-    assert [x.node_id for x in v] == ["src/db/q.py::q.run"]
-    with pytest.raises(RuleError, match="node_id"):
-        evaluate(layered, rule("cypher", "MATCH (s:Symbol) RETURN s.id AS id"))
-
-
 @pytest.mark.parametrize("shape,spec,msg", [
     ("never", {"from": {}, "to": {}, "via": "FLIES"}, "FLIES"),
     ("never", {"from": {"pth": "x"}, "to": {}, "via": "CALLS"}, "pth"),
@@ -62,14 +55,17 @@ def test_rule_errors(shape, spec, msg):
 def test_bound_ids(layered):
     assert bound_ids(layered, rule("only", {"from": {"path": "src/contracts/**"}, "to": {"path": "src/gateway/client.py"}, "via": "IMPORTS"})) == ["src/contracts/c.py", "src/other/x.py"]
     assert bound_ids(layered, rule("never", {"from": {"path": "src/db/**"}, "to": {}, "via": "CALLS"})) == ["src/db/q.py", "src/db/q.py::q.run"]
-    assert bound_ids(layered, rule("cypher", "MATCH (n) RETURN n")) is None
 
 
-def test_transitive_uses_shortest_paths():
-    q, _ = compile_rule(rule("never", {"from": {}, "to": {}, "via": "CALLS", "transitive": True}))
-    assert "SHORTEST" in q
-    q, _ = compile_rule(rule("only", {"from": {}, "to": {}, "via": "CALLS", "transitive": True}))
-    assert "SHORTEST" in q
+def test_transitive_reports_the_shortest_path_and_stops_at_max_hops():
+    from adrgraph.graph import Edge, Graph, Node
+    from adrgraph.rules import MAX_HOPS
+    n = [Node(f"n{i}", f"n{i}", "function", "a.py", i + 1) for i in range(MAX_HOPS + 2)]
+    chain = [Edge("CALLS", f"n{i}", f"n{i + 1}", i + 1) for i in range(MAX_HOPS + 1)]
+    r = rule("never", {"from": {"name": "n0"}, "to": {"name": f"n{MAX_HOPS + 1}"}, "via": "CALLS", "transitive": True})
+    assert evaluate(Graph(n, chain), r) == []                                    # MAX_HOPS + 1 hops away: out of reach
+    v = evaluate(Graph(n, chain + [Edge("CALLS", "n0", f"n{MAX_HOPS}", 9)]), r)   # a shortcut makes it 2 hops
+    assert v[0].path_nodes == ("n0", f"n{MAX_HOPS}", f"n{MAX_HOPS + 1}") and v[0].line == 9
 
 
 def test_except_on_must_and_never(layered):
@@ -86,16 +82,6 @@ def test_except_validation():
         compile_rule(rule("never", {"from": {}, "to": {}, "via": "CALLS", "except": [{"pth": "x"}]}))
     with pytest.raises(RuleError, match="except"):
         compile_rule(rule("never", {"from": {}, "to": {}, "via": "CALLS", "except": {"path": "x"}}))
-
-
-def test_portability():
-    from adrgraph.rules import portability
-    assert portability(rule("never", {"from": {}, "to": {}, "via": "CALLS"})) == "semantic"
-    assert portability(rule("cypher", "MATCH (s:Symbol) RETURN s.id AS node_id")) == "semantic"
-    assert portability(rule("cypher", "MATCH (a:Ast {norm:'Decorator'}) RETURN a.id AS node_id")) == "normalised"
-    assert portability(rule("cypher", "MATCH (a:Ast {kind:'decorator'}) RETURN a.id AS node_id")) == "grammar (unspecified)"
-    r = rule("cypher", "MATCH (a:Ast) WHERE a.kind = 'decorator' RETURN a.id AS node_id"); r.lang = "python"
-    assert portability(r) == "grammar (python)"
 
 
 def test_direct_import_violation_reports_import_line(layered):

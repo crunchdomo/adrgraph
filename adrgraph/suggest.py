@@ -7,9 +7,8 @@ import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from srcgraph.graph import Graph
-
 from adrgraph.adr import Decision, Rule
+from adrgraph.graph import Graph
 from adrgraph.rules import evaluate
 
 _TARGET = {"only": "to", "must": "has"}
@@ -29,13 +28,19 @@ def _slug(text: str) -> str:
 
 
 def _only(graph: Graph) -> list[Candidate]:
-    units = [r["p"] for r in graph.query("MATCH (u:Unit) WHERE u.kind <> 'external' RETURN u.path AS p")]
-    rows = graph.query("MATCH (a:Unit)-[:IMPORTS]->(b:Unit) WHERE b.kind = 'external' RETURN a.path AS path, b.name AS name")
+    units = [n.path for n in graph.nodes.values() if n.kind == "file"]
+    externals = {n.name for n in graph.nodes.values() if n.kind == "external"}
     by_pkg: dict[str, list[str]] = defaultdict(list)
-    for r in rows:
-        pkg = r["name"].split(".")[0]
+    for e in graph.edges:
+        src, dst = graph.nodes[e.src], graph.nodes[e.dst]
+        if e.label != "IMPORTS" or src.kind != "file" or dst.kind != "external":
+            continue
+        # ponytail: Graphify names `requests.auth` as `requests_auth`, so a submodule is folded into its package
+        # only when the package itself is imported somewhere; fix upstream if dotted names are ever kept
+        parts = re.split(r"[._]", dst.name)
+        pkg = next((p for p in ("_".join(parts[:i]) for i in range(1, len(parts))) if p in externals), dst.name)
         if pkg not in sys.stdlib_module_names:
-            by_pkg[pkg].append(r["path"])
+            by_pkg[pkg].append(src.path)
     out = []
     for pkg, paths in by_pkg.items():
         files = sorted(set(paths))
@@ -54,12 +59,11 @@ def _only(graph: Graph) -> list[Candidate]:
 
 
 def _must(graph: Graph) -> list[Candidate]:
-    rows = graph.query("MATCH (c:Symbol) WHERE c.kind = 'class' OPTIONAL MATCH (c)-[:INHERITS]->(b:Symbol) "
-                       "RETURN c.path AS path, c.name AS name, b.name AS base")
     by_dir: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
-    for r in rows:
-        if not r["name"].startswith("_"):
-            by_dir[os.path.dirname(r["path"])][r["name"]].add(r["base"])
+    for c in graph.nodes.values():
+        if c.kind == "class" and not c.name.startswith("_"):
+            bases = [graph.nodes[e.dst] for e in graph.out(c.id, {"INHERITS"})]
+            by_dir[os.path.dirname(c.path)][c.name].update(b.name for b in bases if not b.unit)
     out = []
     for d, classes in by_dir.items():
         bases = Counter(b for bs in classes.values() for b in bs if b)
@@ -78,12 +82,12 @@ def _must(graph: Graph) -> list[Candidate]:
 
 def _tf_must(graph: Graph) -> list[Candidate]:
     """Every Terraform resource of type A is referenced by some resource of type B."""
-    rows = graph.query("MATCH (a:Symbol) WHERE a.kind = 'resource' OPTIONAL MATCH (b:Symbol)-[:REFERENCES]->(a) "
-                       "WHERE b.kind = 'resource' RETURN a.name AS name, b.name AS by")
     rtype = lambda name: name.rsplit(".", 1)[0]
     by_type: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
-    for r in rows:
-        by_type[rtype(r["name"])][r["name"]].add(rtype(r["by"]) if r["by"] else None)
+    for a in graph.nodes.values():
+        if a.kind == "resource":
+            by = [graph.nodes[e.src] for e in graph.into(a.id, {"REFERENCES"})]
+            by_type[rtype(a.name)][a.name].update([rtype(b.name) for b in by if b.kind == "resource"] or [None])
     out = []
     for a, resources in by_type.items():
         for b in sorted(set.intersection(*resources.values()) - {None, a}):

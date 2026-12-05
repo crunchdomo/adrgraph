@@ -1,20 +1,18 @@
 import pytest
-from srcgraph.model import Unit, Symbol, Edge
-from adrgraph.schema import open_graph
+from adrgraph.graph import Edge, Graph, Node
 
 
 def U(path, name):
-    return Unit(path, path, name, "python", "file")
+    return Node(path, name, "file", path, 1)
 
 
 def S(path, qualified, line):
-    return Symbol(f"{path}::{qualified}", qualified.split(".")[-1], qualified, "function", "python", path, line, line + 1, "function_definition")
+    return Node(f"{path}::{qualified}", qualified.split(".")[-1], "function", path, line)
 
 
 @pytest.fixture
-def layered(tmp_path):
+def layered():
     """Layered app: handlers -> contracts -> gateway, with a db layer and a logger."""
-    g = open_graph(str(tmp_path / "layered.lbug"))   # adrgraph tables present so trails can query BINDS
     units = [U("src/handlers/h.py", "handlers.h"), U("src/contracts/c.py", "contracts.c"),
              U("src/gateway/client.py", "gateway.client"), U("src/other/x.py", "other.x"),
              U("src/db/q.py", "db.q"), U("src/log.py", "log")]
@@ -25,8 +23,4 @@ def layered(tmp_path):
              Edge("IMPORTS", "src/other/x.py", "src/gateway/client.py", line=1),
              Edge("CALLS", view.id, call.id, line=5), Edge("CALLS", call.id, run.id, line=3),
              Edge("CALLS", run.id, view.id, line=2), Edge("CALLS", view.id, info.id, line=6)]
-    g.load_nodes("Unit", [{**vars(u), "line": 1} for u in units])
-    g.load_nodes("Symbol", [vars(s) for s in (view, run, info, call)])
-    g.load_edges(edges)
-    yield g
-    g.close()
+    return Graph(units + [view, run, info, call], edges)
